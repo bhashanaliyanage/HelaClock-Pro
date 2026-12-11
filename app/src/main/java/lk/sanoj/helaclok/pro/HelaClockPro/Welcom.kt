@@ -1,6 +1,7 @@
 package lk.sanoj.helaclok.pro.HelaClockPro
 
 import android.app.Activity
+import android.app.WallpaperManager
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -8,11 +9,13 @@ import android.content.SharedPreferences
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.FrameLayout
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -41,8 +44,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -55,7 +65,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.ColorUtils
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -70,6 +79,8 @@ class Welcom : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(AndroidColor.TRANSPARENT))
+        window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
         OneSignal.initWithContext(this, "be09b248-91ab-4177-a28e-5b4acd5c5a5a")
         setContent { HelaApp(resumeCount) }
     }
@@ -80,6 +91,9 @@ class Welcom : ComponentActivity() {
         ClockWidget.refreshAll(this)
     }
 }
+
+private val LocalPreviewBounds = staticCompositionLocalOf<(String, Rect?) -> Unit> { { _, _ -> } }
+private val LocalWallpaperSupported = staticCompositionLocalOf { false }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -117,13 +131,38 @@ private fun HelaApp(resumeCount: Int) {
         if (page == "home" && backgroundExpanded) backgroundExpanded = false
         else { backgroundExpanded = false; page = "home" }
     }
+    val wallpaperSupported = remember(context) {
+        runCatching { WallpaperManager.getInstance(context).isWallpaperSupported }.getOrDefault(false)
+    }
+    val previewBounds = remember { mutableStateMapOf<String, Rect>() }
+    val updatePreviewBounds: (String, Rect?) -> Unit = remember {
+        { id, bounds -> if (bounds == null) previewBounds.remove(id) else previewBounds[id] = bounds; Unit }
+    }
     MaterialExpressiveTheme(colorScheme = colors) {
+        CompositionLocalProvider(LocalPreviewBounds provides updatePreviewBounds, LocalWallpaperSupported provides wallpaperSupported) {
+        val background = MaterialTheme.colorScheme.background
+        Box(Modifier.fillMaxSize().drawBehind {
+            val path = Path().apply {
+                fillType = PathFillType.EvenOdd
+                addRect(Rect(0f, 0f, size.width, size.height))
+                if (wallpaperSupported && page != "clock") {
+                    previewBounds[page]?.let { bounds ->
+                        if (bounds.width > 0f && bounds.height > 0f) {
+                            addRoundRect(RoundRect(bounds, CornerRadius(16.dp.toPx())))
+                        }
+                    }
+                }
+            }
+            drawPath(path, background)
+        }) {
         val screenEnterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
         val screenExitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         if (page == "clock") {
             DeskClock(prefs, revision)
         } else {
             Scaffold(
+                containerColor = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = { TopAppBar(title = { Text(if (page == "home") "HelaClock Pro" else "Settings") }) },
                 bottomBar = {
                     NavigationBar {
@@ -175,6 +214,8 @@ private fun HelaApp(resumeCount: Int) {
                 }
             }
         }
+        }
+        }
     }
 }
 
@@ -206,7 +247,7 @@ private fun HomeScreen(
                 .padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            WidgetPreview(revision)
+            WidgetPreview(revision, "home")
             if (!canNotify) OutlinedButton(onClick = onEnableNotifications, modifier = Modifier.fillMaxWidth()) {
                 Text("Enable notifications")
             }
@@ -255,26 +296,25 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun WidgetPreview(revision: Int) {
+private fun WidgetPreview(revision: Int, id: String) {
     val context = LocalContext.current
+    val wallpaperSupported = LocalWallpaperSupported.current
+    val updateBounds = LocalPreviewBounds.current
     var tick by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { while (true) { delay(1000); tick++ } }
-    @Suppress("UNUSED_VARIABLE") val changed = revision + tick
+    DisposableEffect(id) { onDispose { updateBounds(id, null) } }
     val widgetColor = ClockWidgetRenderer.resolveConfiguredColor(context)
-    val screenColor = MaterialTheme.colorScheme.background.toArgb()
-    val composited = ColorUtils.compositeColors(widgetColor, screenColor)
-    val needsBackdrop = ColorUtils.calculateContrast(composited, screenColor) < 2.5
-    val backdrop = if (ColorUtils.calculateLuminance(widgetColor) > 0.5) Color(0xff242424) else Color(0xfff0f0f0)
-    Column {
-        Surface(color = if (needsBackdrop) backdrop else Color.Transparent,
-            shape = MaterialTheme.shapes.large) {
-            AndroidView(factory = { FrameLayout(it) }, modifier = Modifier.fillMaxWidth().height(220.dp), update = {
-                @Suppress("UNUSED_VARIABLE") val refreshKey = revision + tick
-                ClockWidgetRenderer.renderPreview(it.context, it)
-            })
-        }
-        if (needsBackdrop) Text("Preview shown on a contrasting surface", style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(top = 4.dp))
+    val fallback = if (androidx.core.graphics.ColorUtils.calculateLuminance(widgetColor) > 0.5)
+        Color(0xff242424) else Color(0xfff0f0f0)
+    Surface(
+        modifier = Modifier.onGloballyPositioned { updateBounds(id, it.boundsInRoot()) },
+        color = if (wallpaperSupported) Color.Transparent else fallback,
+        shape = MaterialTheme.shapes.large
+    ) {
+        AndroidView(factory = { FrameLayout(it) }, modifier = Modifier.fillMaxWidth().height(220.dp), update = {
+            @Suppress("UNUSED_VARIABLE") val refreshKey = revision + tick
+            ClockWidgetRenderer.renderPreview(it.context, it)
+        })
     }
 }
 
@@ -285,7 +325,7 @@ private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount:
     val mode = ClockWidgetRenderer.getConfiguredColorMode(context)
     val hint = prefs.getInt("hint", 0) != 1
     var showPicker by remember { mutableStateOf(false) }
-    WidgetPreview(revision)
+    WidgetPreview(revision, "settings")
     Text("Clock color", style = MaterialTheme.typography.titleMedium)
     val choices = buildList {
         if (Build.VERSION.SDK_INT >= 31) add(ClockWidgetRenderer.COLOR_MODE_SYSTEM to "System")
