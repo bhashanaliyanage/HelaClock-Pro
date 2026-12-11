@@ -31,6 +31,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -326,39 +327,58 @@ private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount:
     val hint = prefs.getInt("hint", 0) != 1
     var showPicker by remember { mutableStateOf(false) }
     WidgetPreview(revision, "settings")
-    Text("Clock color", style = MaterialTheme.typography.titleMedium)
     val choices = buildList {
         if (Build.VERSION.SDK_INT >= 31) add(ClockWidgetRenderer.COLOR_MODE_SYSTEM to "System")
         add(ClockWidgetRenderer.COLOR_MODE_CUSTOM to "Custom")
         add(ClockWidgetRenderer.COLOR_MODE_WHITE to "White")
     }
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        choices.forEachIndexed { index, (value, label) ->
-            SegmentedButton(
-                selected = mode == value,
-                onClick = {
-                    prefs.edit().putInt("clock_color_mode", value).apply()
-                    ClockWidget.refreshAll(context)
-                    if (value == ClockWidgetRenderer.COLOR_MODE_CUSTOM) showPicker = true
-                },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = choices.size),
-                label = { Text(label, maxLines = 1) }
-            )
+    val groupColor = MaterialTheme.colorScheme.surfaceContainer
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Surface(color = groupColor, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Clock color", style = MaterialTheme.typography.titleMedium)
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    choices.forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
+                            selected = mode == value,
+                            onClick = {
+                                prefs.edit().putInt("clock_color_mode", value).apply()
+                                ClockWidget.refreshAll(context)
+                                if (value == ClockWidgetRenderer.COLOR_MODE_CUSTOM) showPicker = true
+                            },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = choices.size),
+                            label = { Text(label, maxLines = 1) }
+                        )
+                    }
+                }
+            }
         }
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Show hint image", Modifier.weight(1f))
-        Switch(checked = hint, onCheckedChange = {
-            prefs.edit().putInt("hint", if (it) 0 else 1).apply()
-            ClockWidget.refreshAll(context)
-        })
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text("Drop shadow", Modifier.weight(1f))
-        Switch(checked = prefs.getBoolean("widget_shadow", false), onCheckedChange = {
-            prefs.edit().putBoolean("widget_shadow", it).apply()
-            ClockWidget.refreshAll(context)
-        })
+        Surface(color = groupColor, shape = RoundedCornerShape(4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Show hint image", Modifier.weight(1f))
+                Switch(checked = hint, onCheckedChange = {
+                    prefs.edit().putInt("hint", if (it) 0 else 1).apply()
+                    ClockWidget.refreshAll(context)
+                })
+            }
+        }
+        Surface(color = groupColor, shape = RoundedCornerShape(4.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Drop shadow", Modifier.weight(1f))
+                Switch(checked = prefs.getBoolean("widget_shadow", false), onCheckedChange = {
+                    prefs.edit().putBoolean("widget_shadow", it).apply()
+                    ClockWidget.refreshAll(context)
+                })
+            }
+        }
+        Surface(color = groupColor, shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)) {
+            Box(Modifier.fillMaxWidth().clickable {
+                prefs.edit().clear().apply()
+                ClockWidget.refreshAll(context)
+            }.padding(horizontal = 16.dp, vertical = 20.dp)) {
+                Text("Reset settings")
+            }
+        }
     }
     if (Build.VERSION.SDK_INT >= 31 && ClockWidget.hasWidgets(context) && !ClockWidget.canScheduleExact(context)) {
         Text("Allow precise alarms for timely clock updates. Without access, updates may be delayed.", style = MaterialTheme.typography.bodyMedium)
@@ -367,7 +387,6 @@ private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount:
                 Uri.parse("package:${context.packageName}"))) }
         }) { Text("Allow precise updates") }
     }
-    OutlinedButton(onClick = { prefs.edit().clear().apply(); ClockWidget.refreshAll(context) }) { Text("Reset settings") }
     if (showPicker) {
         ColorDialog(prefs.getInt("textc", AndroidColor.WHITE).let { if (it == 0) AndroidColor.WHITE else it },
             onDismiss = { showPicker = false }, onSave = { color ->
