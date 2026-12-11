@@ -350,7 +350,9 @@ private fun ColorDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int) -> Un
 }
 
 private val deskThemes = listOf("AssXSDrrfgssdbh" to "Blank", "WdhbgfhghhdwaSSDfgdfg" to "Pattern",
-    "HlknsdakjKJHfdskljhs" to "Grunge", "dAsdsQWdsfdSDfdsfS" to "Rock wall")
+    "HlknsdakjKJHfdskljhs" to "Grunge", "dAsdsQWdsfdSDfdsfS" to "Rock wall",
+    "amoled_aurora" to "Teal aurora", "amoled_orbits" to "Violet orbits",
+    "amoled_contours" to "Amber contours", "amoled_nebula" to "Crimson nebula")
 
 @Composable
 private fun DeskAppearanceSelector(initialKey: String, onDismiss: () -> Unit, onApply: (String) -> Unit, modifier: Modifier = Modifier) {
@@ -358,7 +360,12 @@ private fun DeskAppearanceSelector(initialKey: String, onDismiss: () -> Unit, on
     Column(modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            deskThemes.forEachIndexed { index, (key, label) ->
+            (listOf(4, 5, 6, 7, 0, 1, 2, 3)).forEach { index ->
+                if (index == 4 || index == 0) {
+                    Text(if (index == 4) "AMOLED" else "Legacy", style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 8.dp))
+                }
+                val (key, label) = deskThemes[index]
                 Surface(
                     modifier = Modifier.fillMaxWidth().clickable { selectedIndex = index },
                     shape = MaterialTheme.shapes.large,
@@ -402,6 +409,10 @@ private fun deskBackgroundDrawable(key: String): Int? = when (key) {
     deskThemes[1].first -> R.drawable.sndbackgrund
     deskThemes[2].first -> R.drawable.sndsback
     deskThemes[3].first -> R.drawable.lastbck
+    "amoled_aurora" -> R.drawable.amoled_aurora
+    "amoled_orbits" -> R.drawable.amoled_orbits
+    "amoled_contours" -> R.drawable.amoled_contours
+    "amoled_nebula" -> R.drawable.amoled_nebula
     else -> null
 }
 
@@ -423,12 +434,7 @@ private fun DeskClock(prefs: SharedPreferences, revision: Int) {
     var time by remember { mutableStateOf(Clock().time) }
     LaunchedEffect(Unit) { while (true) { delay(1000); time = Clock().time } }
     @Suppress("UNUSED_VARIABLE") val changed = revision
-    val background = when (prefs.getString("ThemeName", null)) {
-        deskThemes[1].first -> R.drawable.sndbackgrund
-        deskThemes[2].first -> R.drawable.sndsback
-        deskThemes[3].first -> R.drawable.lastbck
-        else -> null
-    }
+    val background = deskBackgroundDrawable(prefs.getString("ThemeName", null) ?: deskThemes[0].first)
     val words = ClockWidgetRenderer.clockWords(time)
     if (time.minutes == "00") words[2] = "තත්පර කීපයකි"
     if (time.minutes == "49") words[2] = "විනාඩි හතලිස් නවයයි"
