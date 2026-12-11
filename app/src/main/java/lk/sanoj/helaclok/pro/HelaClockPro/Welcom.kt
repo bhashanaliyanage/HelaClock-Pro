@@ -157,7 +157,9 @@ private fun HelaApp(resumeCount: Int) {
         } else if (page == "background") {
             Scaffold(
                 topBar = { TopAppBar(title = { Text("Desk clock background") },
-                    navigationIcon = { TextButton(onClick = { page = "home" }) { Text("‹ Back") } }) }
+                    navigationIcon = { IconButton(onClick = { page = "home" }) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
+                    } }) }
             ) { padding ->
                 DeskAppearanceSelector(
                     initialKey = prefs.getString("ThemeName", deskThemes[0].first) ?: deskThemes[0].first,
