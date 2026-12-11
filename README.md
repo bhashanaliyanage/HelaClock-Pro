@@ -48,20 +48,14 @@ attaches it to the generated GitHub Release. Never commit the keystore or its
 passwords. Local `assembleRelease` builds also require the four signing
 environment variables used by the workflow.
 
-## Recent Updates by Bhashana (August 2024)
-- Main screen now have a preview of the widget
-- App now have a new UI
-- Colors you change in the widget are now synced with the hint image also
-- You can now go directly to your alarm app by clicking the widget
-- Fixed minor Color Picker issues and added the functionality to change colors by entering the HEX value
-- Various performance optimizations
+## Recent Updates (December 2026)
+- Released HelaClock-Pro v3.1.7
+- Redesigned settings and desk clock screens with organized section headings and segmented lists
+- Added live wallpaper previews and improved desk clock wallpaper selection
+- Added four AMOLED wallpapers: Aurora, Contours, Nebula, and Orbits
+- Added clock drop shadows and a dedicated back icon
+- Added Android SDK and signing configuration guidance
 
 ![alt text](https://github.com/bhashanaliyanage/HelaClock-Pro/blob/master/Image/updates/application_screenshots.png?raw=true)
-
-![alt text](https://github.com/bhashanaliyanage/HelaClock-Pro/blob/master/Image/updates/application_description.png?raw=true)
-
-
-
-
 
 
