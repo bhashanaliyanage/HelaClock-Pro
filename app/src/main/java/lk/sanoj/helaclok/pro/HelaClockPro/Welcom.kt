@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -326,7 +327,9 @@ private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount:
     val mode = ClockWidgetRenderer.getConfiguredColorMode(context)
     val hint = prefs.getInt("hint", 0) != 1
     var showPicker by remember { mutableStateOf(false) }
+    Text("Preview", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     WidgetPreview(revision, "settings")
+    Text("Settings", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     val choices = buildList {
         if (Build.VERSION.SDK_INT >= 31) add(ClockWidgetRenderer.COLOR_MODE_SYSTEM to "System")
         add(ClockWidgetRenderer.COLOR_MODE_CUSTOM to "Custom")
@@ -386,6 +389,18 @@ private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount:
             runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
                 Uri.parse("package:${context.packageName}"))) }
         }) { Text("Allow precise updates") }
+    }
+    Text("About", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    val uriHandler = LocalUriHandler.current
+    Surface(color = groupColor, shape = MaterialTheme.shapes.large) {
+        Column(
+            Modifier.fillMaxWidth().clickable { uriHandler.openUri("https://github.com/bhashanaliyanage") }.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text("Made with ❤️ by Bhashana", style = MaterialTheme.typography.titleMedium)
+            Text("github.com/bhashanaliyanage ↗", style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary)
+        }
     }
     if (showPicker) {
         ColorDialog(prefs.getInt("textc", AndroidColor.WHITE).let { if (it == 0) AndroidColor.WHITE else it },
