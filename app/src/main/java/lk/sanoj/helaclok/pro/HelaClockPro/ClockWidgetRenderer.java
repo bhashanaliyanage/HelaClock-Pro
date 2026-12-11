@@ -173,7 +173,9 @@ final class ClockWidgetRenderer {
     }
 
     Bitmap renderComposition() {
-        String key = time.getHours() + ":" + time.getMinutes() + ":" + time.getMeridiem()
+        boolean shadow = context.getSharedPreferences("MyPrefsFile", Context.MODE_PRIVATE)
+                .getBoolean("widget_shadow", false);
+        String key = shadow + ":" + time.getHours() + ":" + time.getMinutes() + ":" + time.getMeridiem()
                 + ":" + showHint + ":" + color + ":" + context.getResources().getDisplayMetrics().densityDpi
                 + ":" + context.getResources().getDisplayMetrics().widthPixels
                 + ":" + context.getResources().getDisplayMetrics().heightPixels
@@ -183,6 +185,22 @@ final class ClockWidgetRenderer {
                 return cachedComposition;
             }
             Bitmap bitmap = drawComposition();
+            if (shadow) {
+                float density = context.getResources().getDisplayMetrics().density;
+                Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                shadowPaint.setColor(0x99000000);
+                shadowPaint.setMaskFilter(new android.graphics.BlurMaskFilter(2 * density, android.graphics.BlurMaskFilter.Blur.NORMAL));
+                int[] offset = new int[2];
+                Bitmap alpha = bitmap.extractAlpha(shadowPaint, offset);
+                Bitmap withShadow = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
+                Canvas shadowCanvas = new Canvas(withShadow);
+                shadowPaint.setMaskFilter(null);
+                shadowCanvas.drawBitmap(alpha, offset[0], offset[1] + 2 * density, shadowPaint);
+                shadowCanvas.drawBitmap(bitmap, 0, 0, null);
+                alpha.recycle();
+                bitmap.recycle();
+                bitmap = withShadow;
+            }
             cachedKey = key;
             cachedComposition = bitmap;
             return bitmap;

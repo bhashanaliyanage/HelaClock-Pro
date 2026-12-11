@@ -353,6 +353,13 @@ private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount:
             ClockWidget.refreshAll(context)
         })
     }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Drop shadow", Modifier.weight(1f))
+        Switch(checked = prefs.getBoolean("widget_shadow", false), onCheckedChange = {
+            prefs.edit().putBoolean("widget_shadow", it).apply()
+            ClockWidget.refreshAll(context)
+        })
+    }
     if (Build.VERSION.SDK_INT >= 31 && ClockWidget.hasWidgets(context) && !ClockWidget.canScheduleExact(context)) {
         Text("Allow precise alarms for timely clock updates. Without access, updates may be delayed.", style = MaterialTheme.typography.bodyMedium)
         OutlinedButton(onClick = {
