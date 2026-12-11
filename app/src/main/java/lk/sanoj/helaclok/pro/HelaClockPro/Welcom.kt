@@ -113,8 +113,6 @@ private fun HelaApp(resumeCount: Int) {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var page by rememberSaveable { mutableStateOf("home") }
-    var backgroundExpanded by rememberSaveable { mutableStateOf(false) }
-    var selectorSession by rememberSaveable { mutableIntStateOf(0) }
     var notificationRevision by remember { mutableIntStateOf(0) }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationRevision++
@@ -129,10 +127,7 @@ private fun HelaApp(resumeCount: Int) {
             isAppearanceLightNavigationBars = !dark && page != "clock"
         }
     }
-    BackHandler(page != "home" || backgroundExpanded) {
-        if (page == "home" && backgroundExpanded) backgroundExpanded = false
-        else { backgroundExpanded = false; page = "home" }
-    }
+    BackHandler(page != "home") { page = "home" }
     val wallpaperSupported = remember(context) {
         runCatching { WallpaperManager.getInstance(context).isWallpaperSupported }.getOrDefault(false)
     }
@@ -147,8 +142,8 @@ private fun HelaApp(resumeCount: Int) {
             val path = Path().apply {
                 fillType = PathFillType.EvenOdd
                 addRect(Rect(0f, 0f, size.width, size.height))
-                if (wallpaperSupported && page != "clock") {
-                    previewBounds[page]?.let { bounds ->
+                if (wallpaperSupported && page == "home") {
+                    previewBounds["settings"]?.let { bounds ->
                         if (bounds.width > 0f && bounds.height > 0f) {
                             addRoundRect(RoundRect(bounds, CornerRadius(16.dp.toPx())))
                         }
@@ -157,142 +152,39 @@ private fun HelaApp(resumeCount: Int) {
             }
             drawPath(path, background)
         }) {
-        val screenEnterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-        val screenExitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
         if (page == "clock") {
             DeskClock(prefs, revision)
+        } else if (page == "background") {
+            Scaffold(
+                topBar = { TopAppBar(title = { Text("Desk clock background") },
+                    navigationIcon = { TextButton(onClick = { page = "home" }) { Text("‹ Back") } }) }
+            ) { padding ->
+                DeskAppearanceSelector(
+                    initialKey = prefs.getString("ThemeName", deskThemes[0].first) ?: deskThemes[0].first,
+                    onDismiss = { page = "home" },
+                    onApply = { prefs.edit().putString("ThemeName", it).apply(); page = "home" },
+                    modifier = Modifier.padding(padding)
+                )
+            }
         } else {
             Scaffold(
                 containerColor = Color.Transparent,
                 contentColor = MaterialTheme.colorScheme.onBackground,
-                topBar = { TopAppBar(title = { Text(if (page == "home") "HelaClock Pro" else "Settings") }) },
-                bottomBar = {
-                    NavigationBar {
-                        NavigationBarItem(
-                            selected = page == "home",
-                            onClick = { backgroundExpanded = false; page = "home" },
-                            icon = { Text("⌂", style = MaterialTheme.typography.titleLarge) },
-                            label = { Text("Home") }
-                        )
-                        NavigationBarItem(
-                            selected = page != "home",
-                            onClick = { backgroundExpanded = false; page = "settings" },
-                            icon = { Text("⚙", style = MaterialTheme.typography.titleLarge) },
-                            label = { Text("Settings") }
-                        )
-                    }
-                }
+                topBar = { TopAppBar(title = { Text("HelaClock Pro") }) }
             ) { padding ->
-                AnimatedContent(
-                    targetState = page,
-                    modifier = Modifier.fillMaxSize().padding(padding),
-                    transitionSpec = { fadeIn(screenEnterSpec) togetherWith fadeOut(screenExitSpec) },
-                    label = "screen transition"
-                ) { currentPage ->
-                    if (currentPage == "home") {
-                        HomeScreen(
-                            prefs = prefs,
-                            revision = revision,
-                            expanded = backgroundExpanded,
-                            selectorSession = selectorSession,
-                            onToggleSelector = {
-                                if (!backgroundExpanded) selectorSession++
-                                backgroundExpanded = !backgroundExpanded
-                            },
-                            onCloseSelector = { backgroundExpanded = false },
-                            onOpenClock = { backgroundExpanded = false; page = "clock" },
-                            canNotify = canNotify,
-                            onEnableNotifications = {
-                                if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        )
-                    } else {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            WidgetSettings(prefs, revision, resumeCount)
-                        }
-                    }
+                Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    if (!canNotify) OutlinedButton(onClick = {
+                        if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }, modifier = Modifier.fillMaxWidth()) { Text("Enable notifications") }
+                    WidgetSettings(prefs, revision, resumeCount,
+                        onChooseBackground = { page = "background" },
+                        onOpenClock = { page = "clock" })
                 }
             }
         }
         }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
-@Composable
-private fun HomeScreen(
-    prefs: SharedPreferences,
-    revision: Int,
-    expanded: Boolean,
-    selectorSession: Int,
-    onToggleSelector: () -> Unit,
-    onCloseSelector: () -> Unit,
-    onOpenClock: () -> Unit,
-    canNotify: Boolean,
-    onEnableNotifications: () -> Unit
-) {
-    val scroll = rememberScrollState()
-    LaunchedEffect(expanded, scroll.maxValue) {
-        if (expanded) scroll.animateScrollTo(scroll.maxValue)
-    }
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
-        label = "background selector chevron"
-    )
-    Column(Modifier.fillMaxSize()) {
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(scroll)
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            WidgetPreview(revision, "home")
-            if (!canNotify) OutlinedButton(onClick = onEnableNotifications, modifier = Modifier.fillMaxWidth()) {
-                Text("Enable notifications")
-            }
-            AnimatedVisibility(
-                visible = expanded,
-                enter = expandVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
-                    fadeIn(animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec()),
-                exit = shrinkVertically(animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()) +
-                    fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec())
-            ) {
-                key(selectorSession) {
-                    DeskAppearanceSelector(
-                        initialKey = prefs.getString("ThemeName", deskThemes[0].first) ?: deskThemes[0].first,
-                        onDismiss = onCloseSelector,
-                        onApply = { prefs.edit().putString("ThemeName", it).apply(); onCloseSelector() }
-                    )
-                }
-            }
-        }
-        val buttonHeight = SplitButtonDefaults.LargeContainerHeight
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        val trailingWidth = minOf(72.dp, maxWidth * 0.3f)
-        SplitButtonLayout(
-            modifier = Modifier.fillMaxWidth(),
-            leadingButton = {
-                SplitButtonDefaults.LeadingButton(
-                    onClick = onOpenClock,
-                    modifier = Modifier.width((maxWidth - trailingWidth - SplitButtonDefaults.Spacing).coerceAtLeast(0.dp)).height(buttonHeight),
-                    shapes = SplitButtonDefaults.leadingButtonShapesFor(buttonHeight),
-                    contentPadding = SplitButtonDefaults.leadingButtonContentPaddingFor(buttonHeight)
-                ) { Text("Open desk clock", style = MaterialTheme.typography.titleMedium, maxLines = 1) }
-            },
-            trailingButton = {
-                SplitButtonDefaults.TrailingButton(
-                    checked = expanded,
-                    onCheckedChange = { onToggleSelector() },
-                    modifier = Modifier.width(trailingWidth).height(buttonHeight).testTag("background-selector-toggle")
-                        .semantics { contentDescription = if (expanded) "Collapse background selection" else "Choose desk clock background" },
-                    shapes = SplitButtonDefaults.trailingButtonShapesFor(buttonHeight),
-                    contentPadding = SplitButtonDefaults.trailingButtonContentPaddingFor(buttonHeight)
-                ) { Text("⌄", Modifier.rotate(rotation), style = MaterialTheme.typography.headlineMedium) }
-            }
-        )
         }
     }
 }
@@ -321,15 +213,17 @@ private fun WidgetPreview(revision: Int, id: String) {
 }
 
 @Composable
-private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount: Int) {
+private fun WidgetSettings(
+    prefs: SharedPreferences, revision: Int, resumeCount: Int,
+    onChooseBackground: () -> Unit, onOpenClock: () -> Unit
+) {
     val context = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val changed = revision + resumeCount
     val mode = ClockWidgetRenderer.getConfiguredColorMode(context)
     val hint = prefs.getInt("hint", 0) != 1
     var showPicker by remember { mutableStateOf(false) }
-    Text("Preview", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    Text("Widget", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     WidgetPreview(revision, "settings")
-    Text("Settings", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     val choices = buildList {
         if (Build.VERSION.SDK_INT >= 31) add(ClockWidgetRenderer.COLOR_MODE_SYSTEM to "System")
         add(ClockWidgetRenderer.COLOR_MODE_CUSTOM to "Custom")
@@ -390,6 +284,26 @@ private fun WidgetSettings(prefs: SharedPreferences, revision: Int, resumeCount:
                 Uri.parse("package:${context.packageName}"))) }
         }) { Text("Allow precise updates") }
     }
+    Text("Desk clock", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+    val backgroundKey = prefs.getString("ThemeName", deskThemes[0].first)
+    val backgroundLabel = deskThemes.firstOrNull { it.first == backgroundKey }?.second ?: deskThemes[0].second
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Surface(color = groupColor, shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 4.dp, bottomEnd = 4.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onOpenClock).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Open desk clock", Modifier.weight(1f))
+                Text("›", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        Surface(color = groupColor, shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onChooseBackground).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Background")
+                    Text(backgroundLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("›", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+    }
     Text("About", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     val uriHandler = LocalUriHandler.current
     Surface(color = groupColor, shape = MaterialTheme.shapes.large) {
@@ -436,53 +350,33 @@ private fun ColorDialog(initial: Int, onDismiss: () -> Unit, onSave: (Int) -> Un
 private val deskThemes = listOf("AssXSDrrfgssdbh" to "Blank", "WdhbgfhghhdwaSSDfgdfg" to "Pattern",
     "HlknsdakjKJHfdskljhs" to "Grunge", "dAsdsQWdsfdSDfdsfS" to "Rock wall")
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun DeskAppearanceSelector(initialKey: String, onDismiss: () -> Unit, onApply: (String) -> Unit) {
+private fun DeskAppearanceSelector(initialKey: String, onDismiss: () -> Unit, onApply: (String) -> Unit, modifier: Modifier = Modifier) {
     var selectedIndex by rememberSaveable { mutableIntStateOf(deskThemes.indexOfFirst { it.first == initialKey }.coerceAtLeast(0)) }
-    val carouselState = rememberCarouselState(initialItem = selectedIndex) { deskThemes.size }
-    val coroutineScope = rememberCoroutineScope()
-    LaunchedEffect(carouselState.currentItem) { selectedIndex = carouselState.currentItem }
-
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Choose background", style = MaterialTheme.typography.titleLarge)
-                Text("Swipe through the desk clock styles", style = MaterialTheme.typography.bodyMedium)
-            }
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                HorizontalUncontainedCarousel(
-                    state = carouselState,
-                    itemWidth = minOf(248.dp, maxWidth - 40.dp).coerceAtLeast(1.dp),
-                    itemSpacing = 12.dp,
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    modifier = Modifier.height(200.dp).testTag("desk-background-carousel")
-                ) { index ->
-                    val (key, label) = deskThemes[index]
-                    val selected = selectedIndex == index
-                    Surface(
-                        onClick = { coroutineScope.launch { carouselState.animateScrollToItem(index) } },
-                        modifier = Modifier.fillMaxSize().then(if (selected) Modifier.padding(2.dp) else Modifier),
-                        shape = RoundedCornerShape(28.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = if (selected) androidx.compose.foundation.BorderStroke(3.dp, MaterialTheme.colorScheme.primary) else null
-                    ) {
-                        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DeskClockSample(key, Modifier.weight(1f).fillMaxWidth())
-                            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                if (selected) Text("Selected", color = MaterialTheme.colorScheme.primary,
-                                    style = MaterialTheme.typography.labelMedium)
-                            }
+    Column(modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            deskThemes.forEachIndexed { index, (key, label) ->
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { selectedIndex = index },
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    border = if (selectedIndex == index) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        DeskClockSample(key, Modifier.fillMaxWidth().height(150.dp))
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            RadioButton(selected = selectedIndex == index, onClick = { selectedIndex = index })
                         }
                     }
                 }
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-                Spacer(Modifier.width(8.dp))
-                Button(onClick = { onApply(deskThemes[selectedIndex].first) }) { Text("Apply") }
-            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { onApply(deskThemes[selectedIndex].first) }) { Text("Apply") }
         }
     }
 }
