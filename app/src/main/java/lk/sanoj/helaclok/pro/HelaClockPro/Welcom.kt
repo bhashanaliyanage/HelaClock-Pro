@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -323,6 +324,7 @@ private fun WidgetSettings(
     val mode = ClockWidgetRenderer.getConfiguredColorMode(context)
     val hint = prefs.getInt("hint", 0) != 1
     var showPicker by remember { mutableStateOf(false) }
+    var showResetConfirmation by rememberSaveable { mutableStateOf(false) }
     Text("Widget", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
     WidgetPreview(revision, "settings")
     val choices = buildList {
@@ -380,8 +382,7 @@ private fun WidgetSettings(
         }
         Surface(color = groupColor, shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)) {
             Box(Modifier.fillMaxWidth().clickable {
-                prefs.edit().clear().apply()
-                ClockWidget.refreshAll(context)
+                showResetConfirmation = true
             }.padding(horizontal = 16.dp, vertical = 20.dp)) {
                 Text("Reset settings")
             }
@@ -402,6 +403,36 @@ private fun WidgetSettings(
             Row(Modifier.fillMaxWidth().clickable(onClick = onOpenClock).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Open desk clock", Modifier.weight(1f))
                 Text("›", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        Surface(color = groupColor, shape = RoundedCornerShape(4.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Layout", style = MaterialTheme.typography.titleMedium)
+                val layout = prefs.getString("desk_clock_layout", "classic")
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("classic" to "Classic", "widget" to "Widget style").forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
+                            selected = layout == value,
+                            onClick = { prefs.edit().putString("desk_clock_layout", value).apply() },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+                if (layout == "widget") {
+                    Text("Clock size", style = MaterialTheme.typography.titleMedium)
+                    val size = deskWidgetSize(prefs)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        deskWidgetSizes.forEachIndexed { index, value ->
+                            SegmentedButton(
+                                selected = size == value,
+                                onClick = { prefs.edit().putInt("desk_clock_widget_size", value).apply() },
+                                shape = SegmentedButtonDefaults.itemShape(index, deskWidgetSizes.size),
+                                label = { Text("$value%") }
+                            )
+                        }
+                    }
+                }
             }
         }
         Surface(color = groupColor, shape = RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 20.dp, bottomEnd = 20.dp)) {
@@ -425,6 +456,23 @@ private fun WidgetSettings(
             Text("github.com/bhashanaliyanage ↗", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary)
         }
+    }
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmation = false },
+            title = { Text("Reset settings?") },
+            text = { Text("All settings will be restored to their defaults.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    prefs.edit().clear().apply()
+                    ClockWidget.refreshAll(context)
+                    showResetConfirmation = false
+                }) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmation = false }) { Text("Cancel") }
+            }
+        )
     }
     if (showPicker) {
         ColorDialog(prefs.getInt("textc", AndroidColor.WHITE).let { if (it == 0) AndroidColor.WHITE else it },
@@ -524,6 +572,11 @@ private fun deskBackgroundDrawable(key: String): Int? = when (key) {
     else -> null
 }
 
+private val deskWidgetSizes = listOf(50, 75, 100)
+
+private fun deskWidgetSize(prefs: SharedPreferences): Int =
+    prefs.getInt("desk_clock_widget_size", 50).takeIf { it in deskWidgetSizes } ?: 50
+
 @Composable
 private fun DeskClock(prefs: SharedPreferences, revision: Int) {
     val activity = LocalContext.current as Activity
@@ -531,10 +584,12 @@ private fun DeskClock(prefs: SharedPreferences, revision: Int) {
         FontFamily(SinhalaFonts.typeface(activity, SinhalaFonts.selected(activity)))
     }
     DisposableEffect(activity) {
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         WindowCompat.getInsetsController(activity.window, activity.window.decorView)
             .hide(WindowInsetsCompat.Type.statusBars())
         onDispose {
+            activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             if (!activity.isChangingConfigurations) {
                 WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                     .show(WindowInsetsCompat.Type.statusBars())
@@ -542,6 +597,17 @@ private fun DeskClock(prefs: SharedPreferences, revision: Int) {
             }
         }
     }
+    val shiftPositions = remember {
+        listOf(0 to 0, -8 to -8, 0 to -8, 8 to -8, -8 to 0, 8 to 0, -8 to 8, 0 to 8, 8 to 8)
+    }
+    var shift by remember { mutableStateOf(shiftPositions.first()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            shift = shiftPositions.filter { it != shift }.random()
+        }
+    }
+    val clockOffset = Modifier.offset(x = shift.first.dp, y = shift.second.dp)
     var time by remember { mutableStateOf(Clock().time) }
     LaunchedEffect(Unit) { while (true) { delay(1000); time = Clock().time } }
     @Suppress("UNUSED_VARIABLE") val changed = revision
@@ -552,7 +618,20 @@ private fun DeskClock(prefs: SharedPreferences, revision: Int) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
         val clockSize = minOf(maxHeight.value * 0.15f, maxWidth.value * 0.07f).sp
         if (background != null) Image(painterResource(background), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (prefs.getString("desk_clock_layout", "classic") == "widget") {
+            val bitmap = remember(time.hours, time.minutes, time.meridiem, revision) {
+                ClockWidgetRenderer(activity, time, true, AndroidColor.WHITE).renderComposition()
+            }
+            val sizePercent = deskWidgetSize(prefs)
+            AndroidView(
+                factory = { ImageView(it).apply { scaleType = ImageView.ScaleType.FIT_CENTER } },
+                modifier = clockOffset.fillMaxSize().padding(24.dp).graphicsLayer {
+                    scaleX = sizePercent / 100f
+                    scaleY = sizePercent / 100f
+                },
+                update = { it.setImageBitmap(bitmap) }
+            )
+        } else Column(clockOffset.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             words.forEach { Text(it, color = Color.White, fontFamily = selectedFont,
                 fontSize = clockSize, lineHeight = clockSize * 1.1f, textAlign = TextAlign.Center, maxLines = 1) }
             Spacer(Modifier.height(16.dp))
