@@ -32,6 +32,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,7 +55,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
@@ -147,30 +151,50 @@ private fun HelaApp(resumeCount: Int) {
     MaterialExpressiveTheme(colorScheme = colors) {
         CompositionLocalProvider(LocalPreviewBounds provides updatePreviewBounds, LocalWallpaperSupported provides wallpaperSupported) {
         val background = MaterialTheme.colorScheme.background
-        Box(Modifier.fillMaxSize().drawBehind {
-            val path = Path().apply {
-                fillType = PathFillType.EvenOdd
-                addRect(Rect(0f, 0f, size.width, size.height))
-                if (wallpaperSupported && page == "home") {
-                    previewBounds[if (choosingFont) "font" else "settings"]?.let { bounds ->
-                        if (bounds.width > 0f && bounds.height > 0f) {
+        val pageTransition = updateTransition(page, label = "page transition")
+        val fontTransition = updateTransition(choosingFont, label = "font chooser transition")
+        val homeOpacity by pageTransition.animateFloat(
+            transitionSpec = {
+                if (targetState == "background") tween(120)
+                else if (initialState == "background") tween(180, delayMillis = 60)
+                else tween(180)
+            },
+            label = "home wallpaper opacity"
+        ) { if (it == "home") 1f else 0f }
+        val settingsOpacity by fontTransition.animateFloat(
+            transitionSpec = { if (targetState) tween(120) else tween(180, delayMillis = 60) },
+            label = "settings wallpaper opacity"
+        ) { if (it) 0f else 1f }
+        val fontOpacity by fontTransition.animateFloat(
+            transitionSpec = { if (targetState) tween(180, delayMillis = 60) else tween(120) },
+            label = "font wallpaper opacity"
+        ) { if (it) 1f else 0f }
+        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.matchParentSize()
+            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+            .drawBehind {
+                drawRect(background)
+                if (wallpaperSupported) {
+                    fun revealWallpaper(id: String, alpha: Float) {
+                        val bounds = previewBounds[id] ?: return
+                        if (alpha <= 0f || bounds.width <= 0f || bounds.height <= 0f) return
+                        val cutout = Path().apply {
                             addRoundRect(RoundRect(bounds, CornerRadius(16.dp.toPx())))
                         }
+                        drawPath(cutout, Color.Black, alpha = alpha, blendMode = BlendMode.DstOut)
                     }
+                    revealWallpaper("settings", homeOpacity * settingsOpacity)
+                    revealWallpaper("font", homeOpacity * fontOpacity)
                 }
-            }
-            drawPath(path, background)
-        }) {
-        AnimatedContent(
-            targetState = page,
+            })
+        pageTransition.AnimatedContent(
             transitionSpec = {
                 if (targetState == "background" || initialState == "background") {
                     settingsTransition(slideDistance * towardEnd * if (targetState == "background") 1 else -1)
                 } else {
                     fadeIn(tween(180)) togetherWith fadeOut(tween(180))
                 }
-            },
-            label = "page transition"
+            }
         ) { currentPage ->
         if (currentPage == "clock") {
             DeskClock(prefs, revision)
@@ -194,12 +218,10 @@ private fun HelaApp(resumeCount: Int) {
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = { TopAppBar(title = { Text("HelaClock Pro") }) }
             ) { padding ->
-                AnimatedContent(
-                    targetState = choosingFont,
+                fontTransition.AnimatedContent(
                     transitionSpec = {
                         settingsTransition(slideDistance * towardEnd * if (targetState) 1 else -1)
-                    },
-                    label = "font chooser transition"
+                    }
                 ) { showFontChooser ->
                 if (showFontChooser) {
                     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 12.dp)) {
