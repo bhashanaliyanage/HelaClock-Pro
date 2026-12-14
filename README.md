@@ -1,6 +1,6 @@
 # HelaClock-Pro
 
-[![license](https://img.shields.io/github/license/DAVFoundation/captain-n3m0.svg?style=flat-square)](https://github.com/00sanoj00/HelaClock-Pro/blob/master/LICENSE)
+[![license](https://img.shields.io/github/license/DAVFoundation/captain-n3m0.svg?style=flat-square)](https://github.com/00sanoj00/HelaClock-Pro/blob/master/LICENSE) [![Total downloads](https://img.shields.io/github/downloads/bhashanaliyanage/HelaClock-Pro/total?style=flat-square)](https://github.com/bhashanaliyanage/HelaClock-Pro/releases/)
 
 ###### @SaNoJ :+1: Simple Sinhala TextClock Widget  - it's ready :shipit:
 
@@ -58,12 +58,21 @@ environment variables used by the workflow.
 
 ## Screenshots
 
-### Widget Settings
+### Widget settings and Sinhala fonts
 
-<img src="Image/screenshots/widget-settings.png" alt="HelaClock Pro Widget Settings screen" width="300">
+<img src="Image/screenshots/widget-settings.png" alt="Widget settings with a live wallpaper preview and clock appearance controls" width="300">
+<img src="Image/screenshots/sinhala-font-chooser.png" alt="Sinhala font chooser with Editor’s picks and Malithi selected in the live preview" width="300">
 
-### Desk Clock
+### Desk clock settings
 
-![HelaClock Pro Desk Clock in landscape mode](Image/screenshots/desk-clock.png)
+<img src="Image/screenshots/desk-clock-settings.png" alt="Desk clock settings with Widget style selected and 50%, 75%, and 100% size options" width="300">
 
+### Desk clock layouts
 
+**Classic**
+
+![Classic landscape desk clock with centered Sinhala time and a digital readout](Image/screenshots/desk-clock.png)
+
+**Widget style at 50%**
+
+![Widget style landscape desk clock at 50% with Sinhala time and a time-of-day illustration](Image/screenshots/desk-clock-widget-style.png)
