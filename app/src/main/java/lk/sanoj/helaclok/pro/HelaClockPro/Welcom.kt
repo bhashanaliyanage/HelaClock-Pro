@@ -61,7 +61,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -113,6 +112,8 @@ private fun HelaApp(resumeCount: Int) {
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var page by rememberSaveable { mutableStateOf("home") }
+    var choosingFont by rememberSaveable { mutableStateOf(false) }
+    var draftFont by rememberSaveable { mutableStateOf("emanee") }
     var notificationRevision by remember { mutableIntStateOf(0) }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationRevision++
@@ -127,7 +128,7 @@ private fun HelaApp(resumeCount: Int) {
             isAppearanceLightNavigationBars = !dark && page != "clock"
         }
     }
-    BackHandler(page != "home") { page = "home" }
+    BackHandler(page != "home" || choosingFont) { if (choosingFont) choosingFont = false else page = "home" }
     val wallpaperSupported = remember(context) {
         runCatching { WallpaperManager.getInstance(context).isWallpaperSupported }.getOrDefault(false)
     }
@@ -174,13 +175,57 @@ private fun HelaApp(resumeCount: Int) {
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = { TopAppBar(title = { Text("HelaClock Pro") }) }
             ) { padding ->
-                Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
+                if (choosingFont) {
+                    Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 12.dp)) {
+                        WidgetPreview(revision, "settings", draftFont)
+                        Text("Sinhala font", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp))
+                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val picks = listOf("UN-Gurulugomi", "UN-Malithi-4", "UN-Ganganee-ru",
+                                "UN-Imanee-ru", "UN-Rashmi-ru", "UN-Samantha-ru", "UN-Sandhyanee-ru")
+                            val groups = listOf(
+                                "" to listOf(SinhalaFonts.ALL.first()),
+                                "Editor’s picks" to picks.map { SinhalaFonts.find(it) },
+                                "All fonts" to SinhalaFonts.ALL.filter { it.id != "emanee" && it.id !in picks }
+                            )
+                            groups.forEach { (heading, fonts) ->
+                                if (heading.isNotEmpty()) {
+                                    Text(heading, style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                                }
+                                fonts.forEach { font ->
+                                Surface(Modifier.fillMaxWidth().clickable { draftFont = font.id }, shape = MaterialTheme.shapes.medium,
+                                    color = if (draftFont == font.id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer) {
+                                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(font.label, style = MaterialTheme.typography.titleSmall)
+                                            AndroidView(factory = { android.widget.TextView(it) }, update = { view ->
+                                                view.text = "වේලාව පෙරවරු"
+                                                view.textSize = 18f
+                                                view.setTextColor(if (dark) AndroidColor.WHITE else AndroidColor.BLACK)
+                                                view.typeface = SinhalaFonts.typeface(context, font.id)
+                                            })
+                                        }
+                                        RadioButton(selected = draftFont == font.id, onClick = { draftFont = font.id })
+                                    }
+                                }
+                                }
+                            }
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { choosingFont = false }) { Text("Cancel") }
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = { prefs.edit().putString(SinhalaFonts.PREF, draftFont).apply(); ClockWidget.refreshAll(context); choosingFont = false }) { Text("Confirm") }
+                        }
+                    }
+                } else Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     if (!canNotify) OutlinedButton(onClick = {
                         if (Build.VERSION.SDK_INT >= 33) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }, modifier = Modifier.fillMaxWidth()) { Text("Enable notifications") }
                     WidgetSettings(prefs, revision, resumeCount,
+                        onChooseFont = { draftFont = SinhalaFonts.selected(context); choosingFont = true },
                         onChooseBackground = { page = "background" },
                         onOpenClock = { page = "clock" })
                 }
@@ -192,7 +237,7 @@ private fun HelaApp(resumeCount: Int) {
 }
 
 @Composable
-private fun WidgetPreview(revision: Int, id: String) {
+private fun WidgetPreview(revision: Int, id: String, fontId: String? = null) {
     val context = LocalContext.current
     val wallpaperSupported = LocalWallpaperSupported.current
     val updateBounds = LocalPreviewBounds.current
@@ -209,7 +254,7 @@ private fun WidgetPreview(revision: Int, id: String) {
     ) {
         AndroidView(factory = { FrameLayout(it) }, modifier = Modifier.fillMaxWidth().height(220.dp), update = {
             @Suppress("UNUSED_VARIABLE") val refreshKey = revision + tick
-            ClockWidgetRenderer.renderPreview(it.context, it)
+            ClockWidgetRenderer.renderPreview(it.context, it, fontId)
         })
     }
 }
@@ -217,7 +262,7 @@ private fun WidgetPreview(revision: Int, id: String) {
 @Composable
 private fun WidgetSettings(
     prefs: SharedPreferences, revision: Int, resumeCount: Int,
-    onChooseBackground: () -> Unit, onOpenClock: () -> Unit
+    onChooseFont: () -> Unit, onChooseBackground: () -> Unit, onOpenClock: () -> Unit
 ) {
     val context = LocalContext.current
     @Suppress("UNUSED_VARIABLE") val changed = revision + resumeCount
@@ -250,6 +295,15 @@ private fun WidgetSettings(
                         )
                     }
                 }
+            }
+        }
+        Surface(color = groupColor, shape = RoundedCornerShape(4.dp)) {
+            Row(Modifier.fillMaxWidth().clickable(onClick = onChooseFont).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Sinhala font")
+                    Text(SinhalaFonts.find(SinhalaFonts.selected(context)).label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("›", style = MaterialTheme.typography.headlineSmall)
             }
         }
         Surface(color = groupColor, shape = RoundedCornerShape(4.dp)) {
@@ -419,6 +473,9 @@ private fun deskBackgroundDrawable(key: String): Int? = when (key) {
 @Composable
 private fun DeskClock(prefs: SharedPreferences, revision: Int) {
     val activity = LocalContext.current as Activity
+    val selectedFont = remember(activity, revision) {
+        FontFamily(SinhalaFonts.typeface(activity, SinhalaFonts.selected(activity)))
+    }
     DisposableEffect(activity) {
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         WindowCompat.getInsetsController(activity.window, activity.window.decorView)
@@ -442,7 +499,7 @@ private fun DeskClock(prefs: SharedPreferences, revision: Int) {
         val clockSize = minOf(maxHeight.value * 0.15f, maxWidth.value * 0.07f).sp
         if (background != null) Image(painterResource(background), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            words.forEach { Text(it, color = Color.White, fontFamily = FontFamily(Font(R.font.emanee)),
+            words.forEach { Text(it, color = Color.White, fontFamily = selectedFont,
                 fontSize = clockSize, lineHeight = clockSize * 1.1f, textAlign = TextAlign.Center, maxLines = 1) }
             Spacer(Modifier.height(16.dp))
             Text("${time.hours}  ${time.minutes}  ${time.meridiem}", color = Color.White)

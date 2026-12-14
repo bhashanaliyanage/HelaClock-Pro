@@ -373,7 +373,7 @@ public class UpdateService extends Service {
         }else if (datem.equals("48")){
             view.setImageViewBitmap(R.id.mini, textAsBitmap2("විනාඩි හතලිස් අටයි"));
         }else if (datem.equals("49")){
-            view.setImageViewBitmap(R.id.mini, textAsBitmap2("විනාඩි හතලිස් නවයය"));
+            view.setImageViewBitmap(R.id.mini, textAsBitmap2("විනාඩි හතලිස් නවයයි"));
         }else if (datem.equals("50")){
             view.setImageViewBitmap(R.id.mini, textAsBitmap2("විනාඩි පනහයි"));
         }else if (datem.equals("51")){

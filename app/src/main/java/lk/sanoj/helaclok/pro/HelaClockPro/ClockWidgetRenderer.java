@@ -54,12 +54,13 @@ final class ClockWidgetRenderer {
             "විනාඩි තිහයි", "විනාඩි තිස්එකයි", "විනාඩි තිස්දෙකයි", "විනාඩි තිස්තුනයි", "විනාඩි තිස්හතරයි",
             "විනාඩි තිස්පහයි", "විනාඩි තිස්හයයි", "විනාඩි තිස්හතයි", "විනාඩි තිස්අටයි", "විනාඩි තිස්නවයයි",
             "විනාඩි හතලිහයි", "විනාඩි හතලිස් එකයි", "විනාඩි හතලිස් දෙකයි", "විනාඩි හතලිස් තුනයි", "විනාඩි හතලිස් හතරයි",
-            "විනාඩි හතලිස් පහයි", "විනාඩි හතලිස් හයයි", "විනාඩි හතලිස් හතයි", "විනාඩි හතලිස් අටයි", "විනාඩි හතලිස් නවයය",
+            "විනාඩි හතලිස් පහයි", "විනාඩි හතලිස් හයයි", "විනාඩි හතලිස් හතයි", "විනාඩි හතලිස් අටයි", "විනාඩි හතලිස් නවයයි",
             "විනාඩි පනහයි", "විනාඩි පනස් එකයි", "විනාඩි පනස් දෙකයි", "විනාඩි පනස් තුනයි", "විනාඩි පනස් හතරයි",
             "විනාඩි පනස් පහයි", "විනාඩි පනස් හයයි", "විනාඩි පනස් හතයි", "විනාඩි පනස් අටයි", "විනාඩි පනස් නවයයි"
     };
 
     private final Context context;
+    private String fontId;
     private final int layoutId;
     private Bitmap meridiemBitmap;
     private Bitmap hourBitmap;
@@ -81,6 +82,7 @@ final class ClockWidgetRenderer {
 
     ClockWidgetRenderer(Context context, Time time, boolean showHint, int configuredColor) {
         this.context = context;
+        this.fontId = SinhalaFonts.selected(context);
         this.time = time;
         this.showHint = showHint;
         layoutId = showHint ? R.layout.hellowidget_layout : R.layout.withouthint;
@@ -143,7 +145,12 @@ final class ClockWidgetRenderer {
     }
 
     static void renderPreview(Context context, FrameLayout container) {
+        renderPreview(context, container, null);
+    }
+
+    static void renderPreview(Context context, FrameLayout container, String fontId) {
         ClockWidgetRenderer renderer = new ClockWidgetRenderer(context);
+        if (fontId != null) renderer.fontId = SinhalaFonts.find(fontId).id;
         if (container.getChildCount() == 0 || !(container.getChildAt(0) instanceof ImageView)) {
             container.removeAllViews();
             ImageView image = new ImageView(context);
@@ -175,7 +182,7 @@ final class ClockWidgetRenderer {
     Bitmap renderComposition() {
         boolean shadow = context.getSharedPreferences("MyPrefsFile", Context.MODE_PRIVATE)
                 .getBoolean("widget_shadow", false);
-        String key = shadow + ":" + time.getHours() + ":" + time.getMinutes() + ":" + time.getMeridiem()
+        String key = fontId + ":" + shadow + ":" + time.getHours() + ":" + time.getMinutes() + ":" + time.getMeridiem()
                 + ":" + showHint + ":" + color + ":" + context.getResources().getDisplayMetrics().densityDpi
                 + ":" + context.getResources().getDisplayMetrics().widthPixels
                 + ":" + context.getResources().getDisplayMetrics().heightPixels
@@ -293,7 +300,7 @@ final class ClockWidgetRenderer {
     private Bitmap textAsBitmap(String text, float fontSize, boolean antiAlias, int color) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         paint.setTextSize(fontSize);
-        paint.setTypeface(Typeface.createFromAsset(context.getAssets(), "emanee.ttf"));
+        paint.setTypeface(SinhalaFonts.typeface(context, fontId));
         paint.setColor(color);
         paint.setTextAlign(Paint.Align.LEFT);
         if (antiAlias) {

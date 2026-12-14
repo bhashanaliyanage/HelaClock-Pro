@@ -155,7 +155,7 @@ public class SinhalaTimeConverter {
             case "48":
                 return "විනාඩි හතලිස් අටයි";
             case "49":
-                return "විනාඩි හතලිස් නවයය";
+                return "විනාඩි හතලිස් නවයයි";
             case "50":
                 return "විනාඩි පනහයි";
             case "51":
