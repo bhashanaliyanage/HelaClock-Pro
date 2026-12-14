@@ -56,6 +56,14 @@ environment variables used by the workflow.
 - Added clock drop shadows and a dedicated back icon
 - Added Android SDK and signing configuration guidance
 
-![alt text](https://github.com/bhashanaliyanage/HelaClock-Pro/blob/master/Image/updates/application_screenshots.png?raw=true)
+## Screenshots
+
+### Widget Settings
+
+<img src="Image/screenshots/widget-settings.png" alt="HelaClock Pro Widget Settings screen" width="300">
+
+### Desk Clock
+
+![HelaClock Pro Desk Clock in landscape mode](Image/screenshots/desk-clock.png)
 
 
