@@ -27,8 +27,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -56,6 +59,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -63,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -101,6 +107,8 @@ private val LocalWallpaperSupported = staticCompositionLocalOf { false }
 private fun HelaApp(resumeCount: Int) {
     val context = LocalContext.current
     val dark = isSystemInDarkTheme()
+    val slideDistance = with(LocalDensity.current) { 24.dp.roundToPx() }
+    val towardEnd = if (LocalLayoutDirection.current == LayoutDirection.Ltr) 1 else -1
     val colors = if (Build.VERSION.SDK_INT >= 31) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else if (dark) darkColorScheme() else lightColorScheme()
@@ -144,7 +152,7 @@ private fun HelaApp(resumeCount: Int) {
                 fillType = PathFillType.EvenOdd
                 addRect(Rect(0f, 0f, size.width, size.height))
                 if (wallpaperSupported && page == "home") {
-                    previewBounds["settings"]?.let { bounds ->
+                    previewBounds[if (choosingFont) "font" else "settings"]?.let { bounds ->
                         if (bounds.width > 0f && bounds.height > 0f) {
                             addRoundRect(RoundRect(bounds, CornerRadius(16.dp.toPx())))
                         }
@@ -153,9 +161,20 @@ private fun HelaApp(resumeCount: Int) {
             }
             drawPath(path, background)
         }) {
-        if (page == "clock") {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = {
+                if (targetState == "background" || initialState == "background") {
+                    settingsTransition(slideDistance * towardEnd * if (targetState == "background") 1 else -1)
+                } else {
+                    fadeIn(tween(180)) togetherWith fadeOut(tween(180))
+                }
+            },
+            label = "page transition"
+        ) { currentPage ->
+        if (currentPage == "clock") {
             DeskClock(prefs, revision)
-        } else if (page == "background") {
+        } else if (currentPage == "background") {
             Scaffold(
                 topBar = { TopAppBar(title = { Text("Desk clock background") },
                     navigationIcon = { IconButton(onClick = { page = "home" }) {
@@ -175,9 +194,16 @@ private fun HelaApp(resumeCount: Int) {
                 contentColor = MaterialTheme.colorScheme.onBackground,
                 topBar = { TopAppBar(title = { Text("HelaClock Pro") }) }
             ) { padding ->
-                if (choosingFont) {
+                AnimatedContent(
+                    targetState = choosingFont,
+                    transitionSpec = {
+                        settingsTransition(slideDistance * towardEnd * if (targetState) 1 else -1)
+                    },
+                    label = "font chooser transition"
+                ) { showFontChooser ->
+                if (showFontChooser) {
                     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        WidgetPreview(revision, "settings", draftFont)
+                        WidgetPreview(revision, "font", draftFont)
                         Text("Sinhala font", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(vertical = 12.dp))
                         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             val picks = listOf("UN-Gurulugomi", "UN-Malithi-4", "UN-Ganganee-ru",
@@ -229,12 +255,18 @@ private fun HelaApp(resumeCount: Int) {
                         onChooseBackground = { page = "background" },
                         onOpenClock = { page = "clock" })
                 }
+                }
             }
+        }
         }
         }
         }
     }
 }
+
+private fun settingsTransition(offset: Int) =
+    (slideInHorizontally(tween(240)) { offset } + fadeIn(tween(180, delayMillis = 60))) togetherWith
+        (slideOutHorizontally(tween(240)) { -offset } + fadeOut(tween(120)))
 
 @Composable
 private fun WidgetPreview(revision: Int, id: String, fontId: String? = null) {
